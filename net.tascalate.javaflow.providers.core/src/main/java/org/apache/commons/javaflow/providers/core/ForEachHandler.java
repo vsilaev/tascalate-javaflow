@@ -40,7 +40,9 @@ class ForEachHandler {
     
     private static final Type ITERATOR_TYPE        = Type.getObjectType("java/util/Iterator");
     private static final Type ITERABLE_TYPE        = Type.getObjectType("java/lang/Iterable");
-    private static final Type ITERATOR_SOURCE_TYPE = Type.getObjectType("org/apache/commons/javaflow/api/ContinuableIteratorSource");
+    
+    private static final Type CONTINUABLE_ITERATOR_SOURCE_TYPE = Type.getObjectType("org/apache/commons/javaflow/api/ContinuableIteratorSource");
+    private static final Type CONTINUABLE_ITERABLE_TYPE        = Type.getObjectType("org/apache/commons/javaflow/api/ContinuableIterable");
     
     private final int api;
     private final MethodNode owner;
@@ -69,14 +71,24 @@ class ForEachHandler {
             // rather then concrete subtype
             if (isIteratorProducingMethod(methodInsn)) {
                 
-                try {
-                    ContinuableClassInfo cci = cciResolver.resolve(methodInsn.owner); 
-                    boolean isContinuableIteratorProducer = null == cci ? false : cci.isContinuableMethod(methodInsn.getOpcode(), methodInsn.name, methodInsn.desc, methodInsn.desc);
-                    if (!isContinuableIteratorProducer) {
-                        continue;
+                if (methodInsn.getOpcode() != INVOKESTATIC) {
+                    // Static are from ITERATOR_SOURCE_TYPE -- we know that it's a source of suspendable iterators
+                    // So check only virtual/intterface
+                    if (classHierarchy.isSubClass(methodInsn.owner, CONTINUABLE_ITERABLE_TYPE.getInternalName())) {
+                        // Ok, verified
+                    } else {
+                        // Need to check annotations on the iterator() method
+                        try {
+                            ContinuableClassInfo cci = cciResolver.resolve(methodInsn.owner); 
+                            boolean isContinuableIteratorProducer = null == cci ? false : 
+                                cci.isContinuableMethod(methodInsn.getOpcode(), methodInsn.name, methodInsn.desc, methodInsn.desc);
+                            if (!isContinuableIteratorProducer) {
+                                continue;
+                            }
+                        } catch (IOException ex) {
+                            throw new RuntimeException(ex);
+                        }
                     }
-                } catch (IOException ex) {
-                    throw new RuntimeException(ex);
                 }
                 
                 /*
@@ -119,8 +131,8 @@ class ForEachHandler {
     private boolean isIteratorProducingMethod(MethodInsnNode methodInsn) {
         int opcode = methodInsn.getOpcode();
         if (opcode == INVOKESTATIC &&
-            methodInsn.name.contains("iteratorOf") &&     
-            classHierarchy.isSubClass(methodInsn.owner, ITERATOR_SOURCE_TYPE.getInternalName())) {
+            methodInsn.name.startsWith("iteratorOf") &&     
+            classHierarchy.isSubClass(methodInsn.owner, CONTINUABLE_ITERATOR_SOURCE_TYPE.getInternalName())) {
             
             Type returnType = Type.getReturnType(methodInsn.desc);
             return classHierarchy.isSubClass(returnType.getInternalName(), ITERATOR_TYPE.getInternalName());
