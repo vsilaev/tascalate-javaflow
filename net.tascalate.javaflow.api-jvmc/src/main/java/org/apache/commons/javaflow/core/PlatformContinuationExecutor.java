@@ -19,12 +19,12 @@ final class PlatformContinuationExecutor {
     private PlatformContinuationExecutor() {
         
     }
-    
+
     static ScopedContinuationExecutor current() {
         if (CHECK_THREAD) {
-            Thread currentThread = Thread.currentThread();
-            if (currentThread instanceof ScopedContinuationExecutor) {
-                return (ScopedContinuationExecutor)currentThread;
+            ScopedContinuationExecutor executor = ThreadContinuationContextBase.currentContinuationExecutor();
+            if (null != executor) {
+                return executor;
             }
         }
         return ThreadLocalContinuationExecutor.INSTANCE;

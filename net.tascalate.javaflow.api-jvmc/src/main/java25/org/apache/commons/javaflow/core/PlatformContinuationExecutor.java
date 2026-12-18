@@ -23,14 +23,23 @@ final class PlatformContinuationExecutor {
     
     static ScopedContinuationExecutor current() {
         if (CHECK_THREAD) {
-            Thread currentThread = Thread.currentThread();
-            if (currentThread instanceof ScopedContinuationExecutor) {
-                return (ScopedContinuationExecutor)currentThread;
+            ScopedContinuationExecutor executor = ThreadContinuationContextBase.currentContinuationExecutor();
+            if (null != executor) {
+                return executor;
             }
         }
         return DELEGATE;
     }
     
     private static final boolean CHECK_THREAD = Boolean.getBoolean("net.tascalate.javaflow.check-thread"); 
-    private static final ScopedContinuationExecutor DELEGATE = new ScopedValueContinuationExecutor();
+    private static final boolean ENFORCE_THREAD_LOCALS = Boolean.getBoolean("net.tascalate.javaflow.enforce-thread-locals"); 
+    private static final ScopedContinuationExecutor DELEGATE;
+    
+    static {
+        if (ENFORCE_THREAD_LOCALS) {
+            DELEGATE = ThreadLocalContinuationExecutor.INSTANCE;
+        } else {
+            DELEGATE = new ScopedValueContinuationExecutor();
+        }
+    }
 }

@@ -38,8 +38,9 @@ class ForEachHandler {
     
     private static final int LOCAL_VARIABLE_TYPE_REF = TypeReference.newTypeReference(TypeReference.LOCAL_VARIABLE).getValue();
     
-    private static final Type ITERATOR_TYPE   = Type.getObjectType("java/util/Iterator");
-    private static final Type ITERABLE_TYPE   = Type.getObjectType("java/lang/Iterable");
+    private static final Type ITERATOR_TYPE        = Type.getObjectType("java/util/Iterator");
+    private static final Type ITERABLE_TYPE        = Type.getObjectType("java/lang/Iterable");
+    private static final Type ITERATOR_SOURCE_TYPE = Type.getObjectType("org/apache/commons/javaflow/api/ContinuableIteratorSource");
     
     private final int api;
     private final MethodNode owner;
@@ -116,21 +117,26 @@ class ForEachHandler {
     }
     
     private boolean isIteratorProducingMethod(MethodInsnNode methodInsn) {
-        if (methodInsn.getOpcode() != INVOKEINTERFACE && methodInsn.getOpcode() != INVOKEVIRTUAL) {
-            return false;
+        int opcode = methodInsn.getOpcode();
+        if (opcode == INVOKESTATIC &&
+            methodInsn.name.contains("iteratorOf") &&     
+            classHierarchy.isSubClass(methodInsn.owner, ITERATOR_SOURCE_TYPE.getInternalName())) {
+            
+            Type returnType = Type.getReturnType(methodInsn.desc);
+            return classHierarchy.isSubClass(returnType.getInternalName(), ITERATOR_TYPE.getInternalName());
         }
         
-        if (!"iterator".equals(methodInsn.name)) {
-            return false;
+        if ((opcode == INVOKEINTERFACE || opcode == INVOKEVIRTUAL) &&
+            "iterator".equals(methodInsn.name) &&
+            classHierarchy.isSubClass(methodInsn.owner, ITERABLE_TYPE.getInternalName())) {
+            
+            Type[] argumentTypes = Type.getArgumentTypes(methodInsn.desc);
+            Type returnType = Type.getReturnType(methodInsn.desc);
+            return (null == argumentTypes || argumentTypes.length == 0) && 
+                   classHierarchy.isSubClass(returnType.getInternalName(), ITERATOR_TYPE.getInternalName());
         }
         
-        if (!classHierarchy.isSubClass(methodInsn.owner, ITERABLE_TYPE.getInternalName())) {
-            return false;
-        }
-        
-        Type[] argumentTypes = Type.getArgumentTypes(methodInsn.desc);
-        Type returnType = Type.getReturnType(methodInsn.desc);
-        return (null == argumentTypes || argumentTypes.length == 0) && classHierarchy.isSubClass(returnType.getInternalName(), ITERATOR_TYPE.getInternalName());
+        return false;
     }
     
     private AbstractInsnNode findMatchingCallSite(MethodInsnNode m) {

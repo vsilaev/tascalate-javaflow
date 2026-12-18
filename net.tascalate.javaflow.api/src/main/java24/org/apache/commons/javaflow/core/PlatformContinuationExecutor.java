@@ -23,37 +23,42 @@ final class PlatformContinuationExecutor {
     private PlatformContinuationExecutor() {
         
     }
-    
+
     static ScopedContinuationExecutor current() {
         if (CHECK_THREAD) {
-            Thread currentThread = Thread.currentThread();
-            if (currentThread instanceof ScopedContinuationExecutor) {
-                return (ScopedContinuationExecutor)currentThread;
+            ScopedContinuationExecutor executor = ThreadContinuationContextBase.currentContinuationExecutor();
+            if (null != executor) {
+                return executor;
             }
         }
         return DELEGATE;
     }
     
-    private static final boolean CHECK_THREAD = Boolean.getBoolean("net.tascalate.javaflow.check-thread"); 
+    private static final boolean CHECK_THREAD = Boolean.getBoolean("net.tascalate.javaflow.check-thread");
+    private static final boolean ENFORCE_THREAD_LOCALS = Boolean.getBoolean("net.tascalate.javaflow.enforce-thread-locals");  
     private static final ScopedContinuationExecutor DELEGATE;
     
     static {
-        var majorVersion = Runtime.version().feature();
-        boolean useScopedValue;
-        if (majorVersion >= 25) {
-            useScopedValue = true;
-        } else if (majorVersion < 21) {
-            useScopedValue = false;
-        } else {
-            Set<String> args = new HashSet<>(ManagementFactory.getRuntimeMXBean().getInputArguments());
-            useScopedValue = args.contains("--enable-preview");
-        }
-        if (useScopedValue) {
-            // Using ScopedValue as scoped continuation executor
-            DELEGATE = ScopedValueContinuationExecutor.INSTANCE;
-        } else {
-            // Using ThreadLocal as scoped continuation executor
+        if (ENFORCE_THREAD_LOCALS) {
             DELEGATE = ThreadLocalContinuationExecutor.INSTANCE;
+        } else {
+           var majorVersion = Runtime.version().feature();
+            boolean useScopedValue;
+            if (majorVersion >= 25) {
+                useScopedValue = true;
+            } else if (majorVersion < 21) {
+                useScopedValue = false;
+            } else {
+                Set<String> args = new HashSet<>(ManagementFactory.getRuntimeMXBean().getInputArguments());
+                useScopedValue = args.contains("--enable-preview");
+            }
+            if (useScopedValue) {
+                // Using ScopedValue as scoped continuation executor
+                DELEGATE = ScopedValueContinuationExecutor.INSTANCE;
+            } else {
+                // Using ThreadLocal as scoped continuation executor
+                DELEGATE = ThreadLocalContinuationExecutor.INSTANCE;
+            }
         }
     }
 }
